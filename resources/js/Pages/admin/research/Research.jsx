@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import AdminLayout from '../../../layouts/AdminLayout';
 import axios from 'axios';
 import AddResearch from './AddResearch';
-import EditResearch from './EditResearch'; // <-- Import the new wrapper
+import EditResearch from './EditResearch';
+import { ConfirmModal } from '../../../components/admin/Modal';
 
 export default function Research() {
     const [research, setResearch] = useState([]);
@@ -14,6 +15,12 @@ export default function Research() {
     // Edit Modal State
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [selectedResearch, setSelectedResearch] = useState(null);
+    const [researchToDelete, setResearchToDelete] = useState(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    // Pagination State
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 5;
 
     useEffect(() => {
         fetchResearch();
@@ -33,6 +40,7 @@ export default function Research() {
 
     const handleResearchCreated = () => {
         setActiveTab('all');
+        setCurrentPage(1); // Reset to page 1 on new creation
         fetchResearch();
     };
 
@@ -51,6 +59,42 @@ export default function Research() {
         setIsEditModalOpen(false);
         setSelectedResearch(null);
     };
+
+    const handleDeleteResearch = async () => {
+        if (!researchToDelete) return;
+
+        setIsDeleting(true);
+        try {
+            await axios.delete(`/admin/research/${researchToDelete.id}`);
+            const updatedResearch = research.filter((item) => item.id !== researchToDelete.id);
+            setResearch(updatedResearch);
+            setCurrentPage((page) => Math.min(
+                page,
+                Math.max(1, Math.ceil(updatedResearch.length / itemsPerPage))
+            ));
+            setResearchToDelete(null);
+        } catch (error) {
+            console.error('Failed to delete research:', error);
+            alert(error.response?.data?.message || 'Failed to delete research. Please try again.');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    // Pagination Logic
+    const totalPages = Math.ceil(research.length / itemsPerPage);
+    const indexOfLastItem = currentPage * itemsPerPage;
+    const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+    const currentResearch = research.slice(indexOfFirstItem, indexOfLastItem);
+
+    const handlePageChange = (pageNumber) => {
+        setCurrentPage(pageNumber);
+    };
+
+    // Reset to page 1 when switching tabs
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [activeTab]);
 
     return (
         <AdminLayout title="Research Management">
@@ -123,7 +167,7 @@ export default function Research() {
                                 {isLoading ? (
                                     <div className="p-6">
                                         <div className="animate-pulse space-y-4">
-                                            {[...Array(3)].map((_, i) => (
+                                            {[...Array(5)].map((_, i) => (
                                                 <div key={i} className="h-20 bg-gray-100 rounded"></div>
                                             ))}
                                         </div>
@@ -146,79 +190,192 @@ export default function Research() {
                                         </button>
                                     </div>
                                 ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[900px] text-left border-collapse">
-                                            <thead className="bg-[#f8f9fa] border-b border-gray-200">
-                                                <tr>
-                                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Title & Description</th>
-                                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Researcher</th>
-                                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">DOI Link</th>
-                                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Year</th>
-                                                    <th className="px-6 py-4 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-gray-100">
-                                                {research.map((item) => (
-                                                    <tr key={item.id} className="transition-colors hover:bg-gray-50 bg-white">
-                                                        <td className="px-6 py-4">
-                                                            <p className="text-sm font-medium text-gray-900 line-clamp-2">{item.title}</p>
-                                                            {item.description && (
-                                                                <p 
-                                                                    className="mt-1 text-xs text-gray-500 truncate max-w-[250px]"
-                                                                    title={item.description}
-                                                                >
-                                                                    {item.description}
-                                                                </p>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-sm text-gray-600">
-                                                            {item.researcher || item.author || '-'}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-sm min-w-[200px]">
-                                                            {item.doi ? (
-                                                                <a
-                                                                    href={item.doi}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="text-blue-600 hover:text-blue-800 hover:underline break-all"
-                                                                >
-                                                                    {item.doi}
-                                                                </a>
-                                                            ) : (
-                                                                <span className="text-gray-400">-</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-sm text-gray-600">
-                                                            {item.year || '-'}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-center">
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => openEditModal(item)}
-                                                                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-900"
-                                                                >
-                                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                                                    </svg>
-                                                                    Edit
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 shadow-sm transition-colors hover:bg-red-50"
-                                                                >
-                                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                                    </svg>
-                                                                    Delete
-                                                                </button>
-                                                            </div>
-                                                        </td>
+                                    <>
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full min-w-[900px] text-left border-collapse">
+                                                <thead className="bg-[#f8f9fa] border-b border-gray-200">
+                                                    <tr>
+                                                        <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Title & Description</th>
+                                                        <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Researcher</th>
+                                                        <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">DOI Link</th>
+                                                        <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Year</th>
+                                                        <th className="px-6 py-4 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
                                                     </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-100">
+                                                    {currentResearch.map((item) => (
+                                                        <tr key={item.id} className="transition-colors hover:bg-gray-50 bg-white">
+                                                            <td className="px-6 py-4">
+                                                                <p className="text-sm font-medium text-gray-900 line-clamp-2">{item.title}</p>
+                                                                {item.description && (
+                                                                    <p 
+                                                                        className="mt-1 text-xs text-gray-500 truncate max-w-[250px]"
+                                                                        title={item.description}
+                                                                    >
+                                                                        {item.description}
+                                                                    </p>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-6 py-4 text-sm text-gray-600">
+                                                                {item.researcher || item.author || '-'}
+                                                            </td>
+                                                            <td className="px-6 py-4 text-sm min-w-[200px]">
+                                                                {item.doi ? (
+                                                                    <a
+                                                                        href={item.doi}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="text-blue-600 hover:text-blue-800 hover:underline break-all"
+                                                                    >
+                                                                        {item.doi}
+                                                                    </a>
+                                                                ) : (
+                                                                    <span className="text-gray-400">-</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-6 py-4 text-sm text-gray-600">
+                                                                {item.year || '-'}
+                                                            </td>
+                                                            <td className="px-6 py-4 text-center">
+                                                                <div className="flex items-center justify-center gap-2">
+                                                                    <a
+                                                                        href={item.doi || undefined}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        aria-disabled={!item.doi}
+                                                                        title={item.doi ? 'Open DOI link' : 'No DOI link available'}
+                                                                        className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium shadow-sm transition-colors ${
+                                                                            item.doi
+                                                                                ? 'border-blue-200 bg-white text-blue-700 hover:bg-blue-50'
+                                                                                : 'cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400'
+                                                                        }`}
+                                                                    >
+                                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                                        </svg>
+                                                                        View
+                                                                    </a>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openEditModal(item)}
+                                                                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-900"
+                                                                    >
+                                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                                        </svg>
+                                                                        Edit
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setResearchToDelete(item)}
+                                                                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 shadow-sm transition-colors hover:bg-red-50"
+                                                                    >
+                                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                                        </svg>
+                                                                        Delete
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        {/* Pagination Controls */}
+                                        {totalPages > 1 && (
+                                            <div className="flex items-center justify-between border-t border-gray-200 bg-white px-6 py-4">
+                                                <div className="flex flex-1 justify-between sm:hidden">
+                                                    <button
+                                                        onClick={() => handlePageChange(currentPage - 1)}
+                                                        disabled={currentPage === 1}
+                                                        className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        Previous
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handlePageChange(currentPage + 1)}
+                                                        disabled={currentPage === totalPages}
+                                                        className="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        Next
+                                                    </button>
+                                                </div>
+                                                <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                                                    <div>
+                                                        <p className="text-sm text-gray-700">
+                                                            Showing <span className="font-medium">{indexOfFirstItem + 1}</span> to <span className="font-medium">{Math.min(indexOfLastItem, research.length)}</span> of{' '}
+                                                            <span className="font-medium">{research.length}</span> results
+                                                        </p>
+                                                    </div>
+                                                    <div>
+                                                        <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                                                            <button
+                                                                onClick={() => handlePageChange(currentPage - 1)}
+                                                                disabled={currentPage === 1}
+                                                                className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            >
+                                                                <span className="sr-only">Previous</span>
+                                                                <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                                    <path fillRule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clipRule="evenodd" />
+                                                                </svg>
+                                                            </button>
+                                                            
+                                                            {[...Array(totalPages)].map((_, index) => {
+                                                                const pageNumber = index + 1;
+                                                                // Only show current, first, last, and adjacent pages
+                                                                if (
+                                                                    pageNumber === 1 ||
+                                                                    pageNumber === totalPages ||
+                                                                    (pageNumber >= currentPage - 1 && pageNumber <= currentPage + 1)
+                                                                ) {
+                                                                    return (
+                                                                        <button
+                                                                            key={pageNumber}
+                                                                            onClick={() => handlePageChange(pageNumber)}
+                                                                            className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold focus:z-20 focus:outline-offset-0 ${
+                                                                                currentPage === pageNumber
+                                                                                    ? 'z-10 bg-blue-600 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+                                                                                    : 'text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:outline-offset-0'
+                                                                            }`}
+                                                                        >
+                                                                            {pageNumber}
+                                                                        </button>
+                                                                    );
+                                                                } else if (
+                                                                    pageNumber === currentPage - 2 ||
+                                                                    pageNumber === currentPage + 2
+                                                                ) {
+                                                                    return (
+                                                                        <span
+                                                                            key={pageNumber}
+                                                                            className="relative inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 focus:outline-offset-0"
+                                                                        >
+                                                                            ...
+                                                                        </span>
+                                                                    );
+                                                                }
+                                                                return null;
+                                                            })}
+
+                                                            <button
+                                                                onClick={() => handlePageChange(currentPage + 1)}
+                                                                disabled={currentPage === totalPages}
+                                                                className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            >
+                                                                <span className="sr-only">Next</span>
+                                                                <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                                    <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
+                                                                </svg>
+                                                            </button>
+                                                        </nav>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
                                 )}
                             </div>
                         )}
@@ -235,6 +392,17 @@ export default function Research() {
                     </div>
                 </div>
             </div>
+
+            <ConfirmModal
+                isOpen={Boolean(researchToDelete)}
+                onClose={() => setResearchToDelete(null)}
+                onConfirm={handleDeleteResearch}
+                title="Delete Research"
+                message={`Are you sure you want to delete "${researchToDelete?.title || 'this research'}"? This action cannot be undone.`}
+                confirmText="Delete"
+                confirmColor="bg-red-600 hover:bg-red-700"
+                loading={isDeleting}
+            />
 
             {/* RENDER THE EDIT MODAL */}
             <EditResearch

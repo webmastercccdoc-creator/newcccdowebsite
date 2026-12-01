@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { usePage } from '@inertiajs/react';
 import AdminLayout from '../../../layouts/AdminLayout';
 import axios from 'axios';
 import { ConfirmModal } from '@/components/admin/Modal';
@@ -7,9 +8,12 @@ import EditEvent from './EditEvent';
 import ParticipantsModal from './ParticipantsModal';
 
 export default function Events() {
+    const { auth } = usePage().props;
+    const user = auth?.user;
+
     const [events, setEvents] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 5; // Changed to match the 5 items per page in the image
+    const itemsPerPage = 5;
 
     // Search and filter states
     const [searchQuery, setSearchQuery] = useState('');
@@ -40,16 +44,53 @@ export default function Events() {
     // Dropdown state
     const [openDropdownId, setOpenDropdownId] = useState(null);
 
+    const [fetchedDepartmentNames, setFetchedDepartmentNames] = useState([]);
+
+    const sharedDepartmentNames = Array.from(
+        new Set([
+            ...(Array.isArray(user?.departments) ? user.departments : []).map((department) =>
+                typeof department === 'string' ? department : department?.name
+            ),
+            ...(Array.isArray(user?.department_names) ? user.department_names : []),
+            user?.department,
+        ].filter(Boolean))
+    );
+
+    const userDepartmentNames = Array.from(
+        new Set([...sharedDepartmentNames, ...fetchedDepartmentNames].filter(Boolean))
+    );
+
     useEffect(() => {
         document.title = "Events - City College of Cagayan de Oro";
         fetchEvents();
         fetchUserPermissions();
+        fetchUserDepartments();
 
         // Close dropdown when clicking outside
         const handleClickOutside = () => setOpenDropdownId(null);
         document.addEventListener('click', handleClickOutside);
         return () => document.removeEventListener('click', handleClickOutside);
     }, []);
+
+    const fetchUserDepartments = async () => {
+        try {
+            const response = await axios.get('/user/departments');
+            const data = response.data || {};
+            const departments = Array.isArray(data.departments) ? data.departments : [];
+            const names = Array.from(
+                new Set([
+                    ...(Array.isArray(data.department_names) ? data.department_names : []),
+                    ...departments.map((department) =>
+                        typeof department === 'string' ? department : department?.name
+                    ),
+                ].filter(Boolean))
+            );
+            setFetchedDepartmentNames(names);
+        } catch (error) {
+            console.error('Failed to fetch user departments:', error);
+            setFetchedDepartmentNames([]);
+        }
+    };
 
     const fetchUserPermissions = async () => {
         try {
@@ -189,7 +230,14 @@ export default function Events() {
     };
 
     // Filter events based on search and filters
+    const normalizedUserDepartments = userDepartmentNames
+        .map((department) => String(department).trim().toLowerCase())
+        .filter(Boolean);
+
     const filteredEvents = events.filter(event => {
+        const eventDepartment = String(event.department || '').trim().toLowerCase();
+        const matchesDepartment = normalizedUserDepartments.includes(eventDepartment);
+
         const matchesSearch = 
             event.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             event.location?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -197,7 +245,7 @@ export default function Events() {
         
         const matchesStatus = statusFilter === 'all' || event.status === statusFilter;
         
-        return matchesSearch && matchesStatus;
+        return matchesDepartment && matchesSearch && matchesStatus;
     });
 
     // Calculate pagination
@@ -408,7 +456,7 @@ export default function Events() {
                     {hasPermission('events') && (
                         <button
                             onClick={handleAddNew}
-                            className="mt-3 sm:mt-0 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-sm w-fit"
+                            className="mt-3 sm:mt-0 bg-gray-700 hover:bg-gray-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-sm w-fit"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -416,6 +464,21 @@ export default function Events() {
                             Create New Event
                         </button>
                     )}
+                </div>
+
+                {/* Informational Banner */}
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
+                    <div className="flex-shrink-0 p-2 bg-blue-100 rounded-lg">
+                        <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div className="flex-1">
+                        <h4 className="text-sm font-semibold text-blue-900">Publish Events to the Website</h4>
+                        <p className="text-sm text-blue-700 mt-1">
+                            You can create events or upcoming events for your department, and they will be automatically posted on the website's <span className="font-semibold">Events section</span>. Active events become visible immediately, while upcoming events will appear on their scheduled date.
+                        </p>
+                    </div>
                 </div>
 
                 {/* Main Container */}
@@ -548,19 +611,16 @@ export default function Events() {
 
                                                 <td className="px-6 py-4 text-center">
                                                     <div className="flex items-center justify-center gap-2">
-                                                        {/* View Button (Opens Participants) */}
-                                                        {hasPermission('events') && (
-                                                            <button
-                                                                onClick={() => handleViewParticipants(event)}
-                                                                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-900"
-                                                            >
-                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                                </svg>
-                                                                View
-                                                            </button>
-                                                        )}
+                                                        <button
+                                                            onClick={() => window.open(`/events/${event.id}`, '_blank', 'noopener,noreferrer')}
+                                                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-900"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                            </svg>
+                                                            View
+                                                        </button>
 
                                                         {/* More Dropdown */}
                                                         <div className="relative">
@@ -584,7 +644,19 @@ export default function Events() {
                                                                     onClick={(e) => e.stopPropagation()}
                                                                 >
                                                                     <div className="py-1" role="menu">
-                                                                        
+                                                                        {hasPermission('events') && (
+                                                                            <button
+                                                                                onClick={() => handleViewParticipants(event)}
+                                                                                className="flex w-full items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                                                                role="menuitem"
+                                                                            >
+                                                                                <svg className="mr-3 h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                                                                                </svg>
+                                                                                View Participants
+                                                                            </button>
+                                                                        )}
+
                                                                         {/* Edit */}
                                                                         {hasPermission('events') && (
                                                                             <button

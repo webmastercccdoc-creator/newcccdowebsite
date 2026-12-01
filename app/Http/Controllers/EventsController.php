@@ -197,6 +197,16 @@ class EventsController extends Controller
         }
 
         try {
+            $user = auth()->user();
+            $department = trim((string) $request->input('department', ''));
+
+            if ($department === '' && $user) {
+                $department = (string) ($user->departments()->value('departments.name')
+                    ?? $user->department
+                    ?? '');
+                $department = trim($department);
+            }
+
             $bannerImagePath = $this->storeEventImage($request, 'banner_image');
             $imageAltText = $request->image_alt_text;
             if (!$imageAltText && $bannerImagePath) $imageAltText = $request->title;
@@ -210,7 +220,7 @@ class EventsController extends Controller
                 'banner_image_path' => $bannerImagePath,
                 'image_alt_text' => $imageAltText,
                 'status' => $request->status ?? 'active',
-                'department' => $request->department,
+                'department' => $department !== '' ? $department : null,
                 'created_by' => auth()->id(),
             ]);
 

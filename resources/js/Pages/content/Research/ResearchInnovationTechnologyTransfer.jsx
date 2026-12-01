@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
+
 import MainLayout from '../../../layouts/MainLayout';
 import AnimatedBannerText from '../../../components/content/AnimatedBannerText';
 import researchBannerImg from '../../../assets/banner/coregoals-banner.png';
@@ -22,6 +26,12 @@ import sdg15 from '../../../assets/images/sdg15.png';
 import sdg16 from '../../../assets/images/sdg16.png';
 import sdg17 from '../../../assets/images/sdg17.png';
 
+// ============ PDF.js worker setup ============
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+    'pdfjs-dist/build/pdf.worker.min.mjs',
+    import.meta.url
+).toString();
+
 const directorTabs = [
     { id: 'bionote', anchor: '1', label: 'Bionote' },
     { id: 'about', anchor: '2', label: 'About RITTS' },
@@ -34,6 +44,7 @@ const contentTabs = [
 ];
 
 const NEWS_PAGE_SIZE = 4;
+const RESEARCH_PER_PAGE = 6;
 
 const officeFunctions = [
     'Research policy formulation',
@@ -43,8 +54,6 @@ const officeFunctions = [
     'Faculty and student support',
     'Research capability building',
 ];
-
-const facultyResearch = [];
 
 const sdgImages = {
     1: sdg1,
@@ -85,6 +94,25 @@ const formatDate = (value) => {
     }).format(date);
 };
 
+// Derive a safe filename for downloads from a URL and title
+const buildPdfDownloadName = (url, title) => {
+    const fallback = 'research-paper.pdf';
+    if (!url) return fallback;
+    try {
+        const pathname = new URL(url, window.location.origin).pathname;
+        const last = pathname.split('/').pop() || '';
+        if (last && /\.pdf$/i.test(last)) return last;
+    } catch {
+        // ignore malformed URLs
+    }
+    const slug = String(title || 'research-paper')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80);
+    return `${slug || 'research-paper'}.pdf`;
+};
+
 const tabPanelVariants = {
     hidden: { opacity: 0, y: 15 },
     visible: {
@@ -98,6 +126,92 @@ const tabPanelVariants = {
         transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] },
     },
 };
+
+// ============ PDF Thumbnail ============
+function PdfThumbnail({ fileUrl, onOpen }) {
+    if (!fileUrl) {
+        return (
+            <div className="relative flex h-48 w-full items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-[#157d3c]/10 to-[#157d3c]/25">
+                <span className="text-sm font-semibold tracking-wide text-[#157d3c]">
+                    PDF
+                </span>
+            </div>
+        );
+    }
+
+    return (
+        <div className="relative h-48 w-full overflow-hidden rounded-md bg-gray-100 ring-1 ring-gray-200">
+            <div
+                className="h-full w-full cursor-pointer"
+                onClick={onOpen}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onOpen?.();
+                    }
+                }}
+                aria-label="Preview PDF"
+            >
+                <Document
+                    file={fileUrl}
+                    loading={
+                        <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
+                            <div className="flex animate-pulse flex-col items-center gap-2">
+                                <div className="h-14 w-10 rounded-sm bg-gray-300" />
+                                <span className="text-[0.6rem] font-semibold tracking-widest text-gray-400">
+                                    LOADING
+                                </span>
+                            </div>
+                        </div>
+                    }
+                    error={
+                        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#157d3c]/10 to-[#157d3c]/25">
+                            <span className="text-sm font-semibold tracking-wide text-[#157d3c]">
+                                PDF
+                            </span>
+                        </div>
+                    }
+                >
+                    <Page
+                        pageNumber={1}
+                        width={340}
+                        renderAnnotationLayer={false}
+                        renderTextLayer={false}
+                    />
+                </Document>
+            </div>
+
+            {/* Always-visible View PDF button overlay */}
+            <button
+                type="button"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen?.();
+                }}
+                className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#157d3c] px-3.5 py-2 text-[0.7rem] font-bold uppercase tracking-wide text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-[#0f5c2c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c518]"
+                aria-label="View PDF"
+                title="View PDF"
+            >
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6" />
+                </svg>
+                View PDF
+            </button>
+        </div>
+    );
+}
 
 function DirectorProfileLinks() {
     return (
@@ -194,9 +308,98 @@ function DirectorTabContent({ activeTab }) {
     );
 }
 
-function FacultyResearchPanel({ filteredResearch, years, selectedYear, onYearChange }) {
+function FacultyResearchPanel({ research, isLoading, error }) {
+    const [searchTerm, setSearchTerm] = useState('');
+    const [selectedYear, setSelectedYear] = useState('all');
+    const [sortOrder, setSortOrder] = useState('newest');
+    const [currentPage, setCurrentPage] = useState(1);
+
+    // Distinct years, newest first
+    const years = useMemo(
+        () =>
+            [...new Set(research.filter((item) => item.year).map((item) => String(item.year)))].sort((a, b) =>
+                Number(b) - Number(a)
+            ),
+        [research]
+    );
+
+    // Filter + sort
+    const filteredResearch = useMemo(() => {
+        let result = [...research];
+
+        if (searchTerm) {
+            const q = searchTerm.toLowerCase();
+            result = result.filter(
+                (r) =>
+                    r.title.toLowerCase().includes(q) ||
+                    (r.author || '').toLowerCase().includes(q)
+            );
+        }
+
+        if (selectedYear !== 'all') {
+            result = result.filter((r) => String(r.year) === selectedYear);
+        }
+
+        result.sort((a, b) => {
+            switch (sortOrder) {
+                case 'newest':
+                    return Number(b.year) - Number(a.year);
+                case 'oldest':
+                    return Number(a.year) - Number(b.year);
+                case 'alphabetical':
+                    return a.title.localeCompare(b.title);
+                case 'alphabetical-desc':
+                    return b.title.localeCompare(a.title);
+                default:
+                    return 0;
+            }
+        });
+
+        return result;
+    }, [research, searchTerm, selectedYear, sortOrder]);
+
+    // Reset to page 1 when filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm, selectedYear, sortOrder]);
+
+    // Pagination
+    const totalPages = Math.max(
+        1,
+        Math.ceil(filteredResearch.length / RESEARCH_PER_PAGE)
+    );
+    const safePage = Math.min(currentPage, totalPages);
+    const startIndex = (safePage - 1) * RESEARCH_PER_PAGE;
+    const paginatedResearch = filteredResearch.slice(
+        startIndex,
+        startIndex + RESEARCH_PER_PAGE
+    );
+
+    const getPageNumbers = () => {
+        const pages = [];
+        const maxVisible = 5;
+        if (totalPages <= maxVisible) {
+            for (let i = 1; i <= totalPages; i++) pages.push(i);
+        } else {
+            pages.push(1);
+            if (safePage > 3) pages.push('...');
+            const start = Math.max(2, safePage - 1);
+            const end = Math.min(totalPages - 1, safePage + 1);
+            for (let i = start; i <= end; i++) pages.push(i);
+            if (safePage < totalPages - 2) pages.push('...');
+            pages.push(totalPages);
+        }
+        return pages;
+    };
+
+    const goToPage = (page) => {
+        if (page < 1 || page > totalPages) return;
+        setCurrentPage(page);
+    };
+
     return (
         <>
+            {/* Header */}
             <div className="mb-6 flex flex-col gap-4 border-b border-gray-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h3 className="m-0 text-xl font-extrabold tracking-tight text-[#1a1a1a] md:text-2xl">
@@ -204,62 +407,323 @@ function FacultyResearchPanel({ filteredResearch, years, selectedYear, onYearCha
                     </h3>
                     <div className="mt-2 h-1 w-14 rounded-full bg-[#f5c518]" />
                 </div>
-                <label className="flex min-w-[180px] flex-col gap-1 text-xs font-bold uppercase tracking-widest text-gray-600">
-                    Filter by year
-                    <select
-                        value={selectedYear}
-                        onChange={(event) => onYearChange(event.target.value)}
-                        disabled={years.length === 0}
-                        className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium normal-case tracking-normal text-gray-700 focus:border-[#157d3c] focus:ring-[#157d3c] disabled:cursor-not-allowed disabled:bg-gray-100"
-                    >
-                        <option value="all">{years.length ? 'All years' : 'No years available yet'}</option>
-                        {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                    </select>
-                </label>
             </div>
 
-            {filteredResearch.length > 0 ? (
-                <div className="space-y-4">
-                    {filteredResearch.map((research, index) => (
-                        <article key={`${research.year}-${research.title}-${index}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
-                            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="min-w-0">
-                                    <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#157d3c]">{research.year}</p>
-                                    <h4 className="text-lg font-extrabold leading-snug text-[#1a1a1a]">{research.title}</h4>
-                                    <p className="mt-2 text-sm text-gray-600">{research.author}</p>
-                                    {research.doi && <p className="mt-2 break-all text-xs text-gray-600">DOI: {research.doi}</p>}
-                                    {research.links?.length > 0 && (
-                                        <div className="mt-4 flex flex-wrap gap-3">
-                                            {research.links.map((link) => (
-                                                <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-[#157d3c] transition-colors hover:border-[#157d3c] hover:bg-[#f0f7f2]">
-                                                    {link.label}
-                                                </a>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                                {research.href && (
-                                    <a href={research.href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#157d3c] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#105d2d]">
-                                        View research <span aria-hidden="true">→</span>
-                                    </a>
-                                )}
-                            </div>
-                        </article>
-                    ))}
+            {/* Search + filters + stats */}
+            <div className="mb-6 flex flex-col gap-3">
+                <input
+                    type="text"
+                    placeholder="Search research by title or author…"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    aria-label="Search faculty research"
+                    className="w-full rounded-full border border-gray-200 bg-white py-3 pl-5 pr-5 text-sm text-gray-700 placeholder-gray-400 shadow-sm outline-none transition-shadow focus:border-[#157d3c] focus:ring-2 focus:ring-[#157d3c]/20"
+                />
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-gray-600">
+                        Showing <strong>{paginatedResearch.length}</strong> of{' '}
+                        <strong>{filteredResearch.length}</strong> publications
+                        {totalPages > 1 && (
+                            <>
+                                {' '}• Page <strong>{safePage}</strong> of{' '}
+                                <strong>{totalPages}</strong>
+                            </>
+                        )}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        {/* Year filter */}
+                        <div className="relative">
+                            <select
+                                value={selectedYear}
+                                onChange={(e) => setSelectedYear(e.target.value)}
+                                aria-label="Filter research by year"
+                                className="appearance-none rounded-md border-2 border-green-600 bg-white py-2 pl-4 pr-10 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:border-green-700 focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-600/20"
+                            >
+                                <option value="all">All years</option>
+                                {years.map((year) => (
+                                    <option key={year} value={year}>
+                                        {year}
+                                    </option>
+                                ))}
+                            </select>
+                            <svg
+                                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="2"
+                                    d="M19 9l-7 7-7-7"
+                                />
+                            </svg>
+                        </div>
+
+                        {/* Sort */}
+                        <div className="relative">
+                            <select
+                                value={sortOrder}
+                                onChange={(e) => setSortOrder(e.target.value)}
+                                aria-label="Sort research"
+                                className="appearance-none rounded-md border border-gray-200 bg-white py-2 pl-4 pr-10 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:border-gray-300 focus:border-green-600 focus:outline-none focus:ring-2 focus:ring-green-600/20"
+                            >
+                                <option value="newest">Newest First</option>
+                                <option value="oldest">Oldest First</option>
+                                <option value="alphabetical">A – Z</option>
+                                <option value="alphabetical-desc">Z – A</option>
+                            </select>
+                            <svg
+                                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="2"
+                                    d="M19 9l-7 7-7-7"
+                                />
+                            </svg>
+                        </div>
+                    </div>
                 </div>
-            ) : (
+            </div>
+
+            {/* Grid / Empty */}
+            {isLoading ? (
+                <div className="rounded-xl border border-gray-200 bg-white px-6 py-14 text-center text-sm text-gray-600" role="status">
+                    Loading faculty research...
+                </div>
+            ) : error ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-6 py-10 text-center text-sm text-red-700" role="alert">
+                    {error}
+                </div>
+            ) : filteredResearch.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#157d3c] bg-[#f0f7f2] px-6 py-14 text-center">
                     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#157d3c]">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8" aria-hidden="true">
+                        <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="white"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-8 w-8"
+                            aria-hidden="true"
+                        >
                             <path d="M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4" />
                         </svg>
                     </div>
-                    <h4 className="mb-2 text-lg font-extrabold tracking-tight text-[#1a1a1a]">Faculty research is being prepared</h4>
+                    <h4 className="mb-2 text-lg font-extrabold tracking-tight text-[#1a1a1a]">
+                        No research found
+                    </h4>
                     <p className="max-w-md text-sm leading-relaxed text-gray-600">
-                        Publications will appear here with their title, author, publication link, DOI, and related links.
+                        Try adjusting your search, year, or sort criteria.
                     </p>
-                    <div className="mt-4 h-1 w-16 rounded-full bg-[#f5c518]" />
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSearchTerm('');
+                            setSelectedYear('all');
+                        }}
+                        className="mt-5 rounded-lg bg-[#157d3c] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0f5c2c]"
+                    >
+                        Reset Filters
+                    </button>
                 </div>
+            ) : (
+                <>
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                        {paginatedResearch.map((item) => {
+                            // Resolve links
+                            const pdfUrl = item.pdf_file_url || '';
+                            const doiUrl = item.doi
+                                ? /^https?:\/\//i.test(item.doi)
+                                    ? item.doi
+                                    : `https://doi.org/${item.doi}`
+                                : '';
+                            const researchUrl = doiUrl || pdfUrl;
+                            const pdfDownloadName = buildPdfDownloadName(pdfUrl, item.title);
+
+                            return (
+                                <article
+                                    key={item.id}
+                                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#157d3c]/40 hover:shadow-xl"
+                                >
+                                    {/* Left accent spine */}
+                                    <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-[#157d3c] to-[#f5c518]" />
+
+                                    {/* Thumbnail framed like a document */}
+                                    <div className="bg-[#f7faf8] px-5 pt-5">
+                                        <div className="relative overflow-hidden rounded-md shadow-md ring-1 ring-gray-200">
+                                            <PdfThumbnail
+                                                fileUrl={pdfUrl}
+                                                onOpen={() => {
+                                                    if (pdfUrl)
+                                                        window.open(
+                                                            pdfUrl,
+                                                            '_blank',
+                                                            'noopener,noreferrer'
+                                                        );
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Body */}
+                                    <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
+                                        {/* Meta row: year + type badge */}
+                                        <div className="mb-3 flex items-center gap-2">
+                                            {item.year && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-[#157d3c] px-2.5 py-0.5 text-[0.7rem] font-bold uppercase tracking-wider text-white">
+                                                    {item.year}
+                                                </span>
+                                            )}
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-[#f5c518] bg-[#fffbe6] px-2.5 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wider text-[#7a5c00]">
+                                                Research
+                                            </span>
+                                        </div>
+
+                                        {/* Title */}
+                                        <h4 className="mb-3 line-clamp-3 text-lg font-bold leading-snug text-[#1a1a1a] transition-colors group-hover:text-[#157d3c]">
+                                            {item.title}
+                                        </h4>
+
+                                        {/* Author */}
+                                        <div className="mb-3 flex items-start gap-2 text-sm">
+                                            <svg
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="2"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                className="mt-0.5 h-4 w-4 shrink-0 text-[#157d3c]"
+                                                aria-hidden="true"
+                                            >
+                                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                                <circle cx="12" cy="7" r="4" />
+                                            </svg>
+                                            <span className="line-clamp-2 font-medium text-gray-700">
+                                                {item.author || 'Author not listed'}
+                                            </span>
+                                        </div>
+
+                                        {/* DOI citation block */}
+                                        {item.doi && (
+                                            <div className="mt-auto rounded-md border border-dashed border-gray-200 bg-gray-50 px-3 py-2">
+                                                <p className="text-[0.65rem] font-bold uppercase tracking-widest text-gray-500">
+                                                    DOI
+                                                </p>
+                                                <p className="break-all text-xs font-medium text-gray-700">
+                                                    {item.doi}
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Footer buttons */}
+                                    {(pdfUrl || researchUrl) && (
+                                        <div className="flex flex-wrap gap-2 border-t border-gray-100 bg-gray-50/60 px-5 py-3">
+                                            {/* View Research (primary) */}
+                                            {researchUrl ? (
+                                                <a
+                                                    href={researchUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="flex min-w-[8rem] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#157d3c] px-3 py-2 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-[#0f5c2c]"
+                                                >
+                                                    View Research
+                                                </a>
+                                            ) : null}
+
+                                            {/* Download PDF (beside View Research) */}
+                                            {pdfUrl ? (
+                                                <a
+                                                    href={pdfUrl}
+                                                    download={pdfDownloadName}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="flex min-w-[8rem] flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-[#157d3c] bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#157d3c] transition-colors hover:bg-[#157d3c] hover:text-white"
+                                                    aria-label={`Download PDF for ${item.title}`}
+                                                    title="Download PDF"
+                                                >
+                                                    <svg
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="2"
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        className="h-3.5 w-3.5"
+                                                        aria-hidden="true"
+                                                    >
+                                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                                        <polyline points="7 10 12 15 17 10" />
+                                                        <line x1="12" y1="15" x2="12" y2="3" />
+                                                    </svg>
+                                                    Download PDF
+                                                </a>
+                                            ) : null}
+                                        </div>
+                                    )}
+                                </article>
+                            );
+                        })}
+                    </div>
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                        <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => goToPage(safePage - 1)}
+                                disabled={safePage === 1}
+                                className="rounded-lg border-2 border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-[#157d3c] hover:text-[#157d3c] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                ← Prev
+                            </button>
+
+                            {getPageNumbers().map((page, idx) =>
+                                page === '...' ? (
+                                    <span
+                                        key={`e-${idx}`}
+                                        className="select-none px-2 text-gray-400"
+                                    >
+                                        …
+                                    </span>
+                                ) : (
+                                    <button
+                                        key={page}
+                                        type="button"
+                                        onClick={() => goToPage(page)}
+                                        className={`h-10 min-w-[40px] rounded-lg border-2 px-3 text-sm font-semibold transition-colors ${
+                                            page === safePage
+                                                ? 'border-[#157d3c] bg-[#157d3c] text-white shadow-sm'
+                                                : 'border-gray-200 bg-white text-gray-700 hover:border-[#157d3c] hover:text-[#157d3c]'
+                                        }`}
+                                    >
+                                        {page}
+                                    </button>
+                                )
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => goToPage(safePage + 1)}
+                                disabled={safePage === totalPages}
+                                className="rounded-lg border-2 border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-[#157d3c] hover:text-[#157d3c] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                Next →
+                            </button>
+                        </div>
+                    )}
+                </>
             )}
         </>
     );
@@ -420,15 +884,49 @@ function RiceNewsPanel({ articles, isLoading, error, currentPage, onPageChange }
 export default function ResearchInnovationTechnologyTransfer() {
     const [activeDirectorTab, setActiveDirectorTab] = useState(directorTabs[0].id);
     const [activeContentTab, setActiveContentTab] = useState(contentTabs[0].id);
-    const [selectedYear, setSelectedYear] = useState('all');
+    const [facultyResearch, setFacultyResearch] = useState([]);
+    const [isLoadingFacultyResearch, setIsLoadingFacultyResearch] = useState(true);
+    const [facultyResearchError, setFacultyResearchError] = useState('');
     const [riceNews, setRiceNews] = useState([]);
     const [riceNewsPage, setRiceNewsPage] = useState(1);
     const [isLoadingRiceNews, setIsLoadingRiceNews] = useState(true);
     const [riceNewsError, setRiceNewsError] = useState('');
-    const years = [...new Set(facultyResearch.map((research) => String(research.year)))].sort((a, b) => b.localeCompare(a));
-    const filteredResearch = selectedYear === 'all'
-        ? facultyResearch
-        : facultyResearch.filter((research) => String(research.year) === selectedYear);
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        const loadFacultyResearch = async () => {
+            try {
+                const response = await fetch('/api/research', {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Research request failed: ${response.status}`);
+                }
+
+                const records = await response.json();
+                if (!Array.isArray(records)) {
+                    throw new Error('Research response was not a list.');
+                }
+
+                setFacultyResearch(records);
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    console.error('Failed to load faculty research:', error);
+                    setFacultyResearchError('Research could not be loaded. Please try again later.');
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setIsLoadingFacultyResearch(false);
+                }
+            }
+        };
+
+        loadFacultyResearch();
+        return () => controller.abort();
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -709,10 +1207,9 @@ export default function ResearchInnovationTechnologyTransfer() {
                             >
                                 {activeContentTab === 'faculty-research' ? (
                                     <FacultyResearchPanel
-                                        filteredResearch={filteredResearch}
-                                        years={years}
-                                        selectedYear={selectedYear}
-                                        onYearChange={setSelectedYear}
+                                        research={facultyResearch}
+                                        isLoading={isLoadingFacultyResearch}
+                                        error={facultyResearchError}
                                     />
                                 ) : (
                                     <RiceNewsPanel
@@ -730,4 +1227,4 @@ export default function ResearchInnovationTechnologyTransfer() {
             </div>
         </MainLayout>
     );
-}
+}   

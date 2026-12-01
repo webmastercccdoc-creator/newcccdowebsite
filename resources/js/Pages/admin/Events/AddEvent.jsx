@@ -37,15 +37,63 @@ export default function AddEvent({
     const [previewImage, setPreviewImage] = useState(null);
     const [imageFile, setImageFile] = useState(null);
     const [imageValidation, setImageValidation] = useState(null);
+    const [fetchedDepartmentNames, setFetchedDepartmentNames] = useState([]);
+
+    const sharedDepartmentNames = Array.from(
+        new Set([
+            ...(Array.isArray(user?.departments) ? user.departments : []).map((department) =>
+                typeof department === 'string' ? department : department?.name
+            ),
+            ...(Array.isArray(user?.department_names) ? user.department_names : []),
+            user?.department,
+        ].filter(Boolean))
+    );
 
     const userDepartmentNames = Array.from(
-        new Set((user?.departments ?? []).map((department) => department?.name).filter(Boolean))
+        new Set([...sharedDepartmentNames, ...fetchedDepartmentNames].filter(Boolean))
     );
     const defaultDepartment = userDepartmentNames[0] || '';
 
     useEffect(() => {
+        if (!isOpen) return;
+
+        let isMounted = true;
+
+        const fetchUserDepartments = async () => {
+            try {
+                const response = await axios.get('/user/departments');
+                const data = response.data || {};
+                const departments = Array.isArray(data.departments) ? data.departments : [];
+                const names = Array.from(
+                    new Set([
+                        ...(Array.isArray(data.department_names) ? data.department_names : []),
+                        ...departments.map((department) =>
+                            typeof department === 'string' ? department : department?.name
+                        ),
+                    ].filter(Boolean))
+                );
+
+                if (isMounted) {
+                    setFetchedDepartmentNames(names);
+                }
+            } catch (error) {
+                if (isMounted) {
+                    setFetchedDepartmentNames([]);
+                }
+            }
+        };
+
+        fetchUserDepartments();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+
         if (!isEditing || !event) {
-            if (!isOpen) return;
             setForm({
                 ...initialForm,
                 // Auto-assign the user's department by default for new events
@@ -71,7 +119,16 @@ export default function AddEvent({
         setPreviewImage(event.banner_image_url || null);
         setImageFile(null);
         setImageValidation(null);
-    }, [isEditing, event, isOpen, defaultDepartment]);
+    }, [isEditing, event, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen || !defaultDepartment) return;
+
+        setForm((current) => {
+            if (current.department) return current;
+            return { ...current, department: defaultDepartment };
+        });
+    }, [isOpen, defaultDepartment]);
 
     const updateField = (field, value) => {
         setForm((current) => ({ ...current, [field]: value }));
@@ -208,6 +265,7 @@ export default function AddEvent({
         setPreviewImage(null);
         setImageFile(null);
         setImageValidation(null);
+        setFetchedDepartmentNames([]);
         onClose();
     };
 

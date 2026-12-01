@@ -8,6 +8,7 @@ use App\Http\Controllers\ArticlesController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PromotionsController;
 use App\Http\Controllers\EventsController;
+use App\Http\Controllers\ResearchController;
 use App\Http\Controllers\SDGController; // Add this import
 use Illuminate\Foundation\Application;
 use App\Http\Controllers\EventParticipantController;
@@ -272,6 +273,7 @@ Route::get('/events', function () {
     return Inertia::render('admin/Events/Events');
 })->name('events');
 
+
 // ============================================
 // CONTACT PAGE
 // ============================================
@@ -314,6 +316,10 @@ Route::get('/api/events/{id}', [EventsController::class, 'apiShow']);
 Route::post('/api/events/{eventId}/register', [EventParticipantController::class, 'publicStore'])->name('api.events.register');
 Route::get('/api/events/active', [EventsController::class, 'getActiveEvents']);
 Route::get('/api/events/status-counts', [EventsController::class, 'getStatusCounts']);
+
+// Research API Routes
+Route::get('/api/research', [ResearchController::class, 'apiIndex']);
+Route::get('/api/research/{id}', [ResearchController::class, 'show']);
 
 // ============================================
 // POPUP API ROUTE (Public)
@@ -380,6 +386,15 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/admin/promotions/{id}/status', [PromotionsController::class, 'toggleStatus'])->name('admin.promotions.toggle-status');
     Route::delete('/admin/promotions/{id}', [PromotionsController::class, 'destroy'])->name('admin.promotions.destroy');
     Route::delete('/admin/promotions/bulk', [PromotionsController::class, 'bulkDelete'])->name('admin.promotions.bulk-delete');
+
+    // ============================================
+    // RESEARCH MANAGEMENT ROUTES (Admin)
+    // ============================================
+    Route::get('/admin/research', [ResearchController::class, 'index'])->name('admin.research');
+    Route::post('/admin/research', [ResearchController::class, 'store'])->name('admin.research.store');
+    Route::get('/admin/research/{id}', [ResearchController::class, 'show'])->name('admin.research.show');
+    Route::put('/admin/research/{id}', [ResearchController::class, 'update'])->name('admin.research.update');
+    Route::delete('/admin/research/{id}', [ResearchController::class, 'destroy'])->name('admin.research.destroy');
 
     // ============================================
     // POPUP / ANNOUNCEMENT SETTINGS (Admin)

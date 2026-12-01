@@ -4,6 +4,7 @@ import axios from 'axios';
 import AddResearch from './AddResearch';
 import EditResearch from './EditResearch';
 import { ConfirmModal } from '../../../components/admin/Modal';
+import { getDoiUrl } from '../../../utils/doi';
 
 export default function Research() {
     const [research, setResearch] = useState([]);
@@ -222,7 +223,7 @@ export default function Research() {
                                                             <td className="px-6 py-4 text-sm min-w-[200px]">
                                                                 {item.doi ? (
                                                                     <a
-                                                                        href={item.doi}
+                                                                        href={getDoiUrl(item.doi)}
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
                                                                         className="text-blue-600 hover:text-blue-800 hover:underline break-all"
@@ -239,7 +240,7 @@ export default function Research() {
                                                             <td className="px-6 py-4 text-center">
                                                                 <div className="flex items-center justify-center gap-2">
                                                                     <a
-                                                                        href={item.doi || undefined}
+                                                                        href={getDoiUrl(item.doi) || undefined}
                                                                         target="_blank"
                                                                         rel="noopener noreferrer"
                                                                         aria-disabled={!item.doi}

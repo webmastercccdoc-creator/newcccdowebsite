@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import Modal, { ConfirmModal } from '@/components/admin/Modal';
+import { getDoiIdentifier, normalizeDoi } from '../../../utils/doi';
 
 const currentYear = new Date().getFullYear();
 const availableYears = Array.from({ length: 12 }, (_, index) => currentYear + 1 - index);
@@ -25,7 +26,7 @@ export default function EditResearch({ isOpen, onClose, onSave, research }) {
             title: research.title || '',
             description: research.description || '',
             author: research.author || research.researcher || '',
-            doi: research.doi || '',
+            doi: getDoiIdentifier(research.doi),
             status: research.status || 'ongoing',
             year: String(research.year || currentYear),
         });
@@ -47,12 +48,21 @@ export default function EditResearch({ isOpen, onClose, onSave, research }) {
     };
 
     const handleUpdate = async () => {
+        let doi;
+        try {
+            doi = normalizeDoi(formData.doi);
+        } catch (error) {
+            setIsConfirmOpen(false);
+            alert(error.message);
+            return;
+        }
+
         setIsConfirmOpen(false);
         setIsSubmitting(true);
 
         try {
             const submitData = new FormData();
-            Object.entries(formData).forEach(([key, value]) => submitData.append(key, value));
+            Object.entries({ ...formData, doi }).forEach(([key, value]) => submitData.append(key, value));
             submitData.append('_method', 'PUT');
 
             if (pdfFile) {
@@ -122,16 +132,21 @@ export default function EditResearch({ isOpen, onClose, onSave, research }) {
 
                         <div>
                             <label htmlFor="edit-research-doi" className="mb-1 block text-sm font-medium text-gray-700">
-                                DOI (Link)
+                                DOI
                             </label>
                             <input
                                 id="edit-research-doi"
                                 name="doi"
-                                type="url"
+                                type="text"
                                 value={formData.doi}
                                 onChange={handleInputChange}
+                                maxLength={255}
+                                placeholder="10.1234/abcd"
                                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
+                            <p className="mt-1 text-xs text-gray-500">
+                                Enter the DOI identifier. A doi.org URL is also accepted and saved as its identifier.
+                            </p>
                         </div>
 
                         <div>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import axios from 'axios';
 import { ConfirmModal } from '@/components/admin/Modal';
 import LoadingSpinner from '@/components/LoadingSpinner';
+import { normalizeDoi } from '../../../utils/doi';
 
 export default function AddResearch({ onSuccess, onCancel }) {
     // Generate an array of years starting from 10 years ago up to next year
@@ -46,6 +47,15 @@ export default function AddResearch({ onSuccess, onCancel }) {
     };
 
     const performSubmit = async () => {
+        let doi;
+        try {
+            doi = normalizeDoi(formData.doi);
+        } catch (error) {
+            setShowConfirmModal(false);
+            alert(error.message);
+            return;
+        }
+
         setShowConfirmModal(false);
         setIsSubmitting(true);
 
@@ -54,7 +64,7 @@ export default function AddResearch({ onSuccess, onCancel }) {
             submitData.append('title', formData.title);
             submitData.append('description', formData.description);
             submitData.append('author', formData.author);
-            submitData.append('doi', formData.doi);
+            submitData.append('doi', doi);
             submitData.append('status', formData.status);
             submitData.append('year', formData.researchYear);
 
@@ -62,9 +72,7 @@ export default function AddResearch({ onSuccess, onCancel }) {
                 submitData.append('pdf_file', pdfFile);
             }
 
-            await axios.post('/admin/research', submitData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
+            await axios.post('/admin/research', submitData);
 
             setSuccessMessage('Research created successfully.');
             setShowSuccessModal(true);
@@ -140,16 +148,20 @@ export default function AddResearch({ onSuccess, onCancel }) {
                     <div className="bg-gray-50/50 p-6 rounded-xl border border-gray-200 space-y-5">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">
-                                DOI (Link)
+                                DOI
                             </label>
                             <input
-                                type="url"
+                                type="text"
                                 name="doi"
                                 value={formData.doi}
                                 onChange={handleInputChange}
-                                placeholder="https://doi.org/..."
+                                maxLength={255}
+                                placeholder="10.1234/abcd"
                                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-sm bg-white"
                             />
+                            <p className="mt-1 text-xs text-gray-500">
+                                Enter the DOI identifier. A doi.org URL is also accepted and saved as its identifier.
+                            </p>
                         </div>
 
                         <div>

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Application;
 use App\Http\Controllers\EventParticipantController;
 use App\Http\Controllers\UserAccessController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\AccountSettingsController;
 use App\Http\Controllers\UrlShortenerController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DepartmentController;
@@ -338,6 +339,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
     Route::get('/admin/dashboard', [DashboardController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/admin/settings', [SettingsController::class, 'index'])->name('admin.settings');
+    Route::get('/admin/account-settings', [AccountSettingsController::class, 'index'])->name('admin.account-settings');
+    Route::patch('/admin/account-settings', [AccountSettingsController::class, 'update'])->name('admin.account-settings.update');
     Route::get('/admin/shorten-url', [UrlShortenerController::class, 'index'])->name('admin.shorten-url');
     Route::get('/admin/shorten-url/list', [UrlShortenerController::class, 'list'])->name('admin.shorten-url.list');
     Route::get('/admin/shorten-url/status-counts', [UrlShortenerController::class, 'urlStatusCounts'])->name('admin.shorten-url.status-counts');

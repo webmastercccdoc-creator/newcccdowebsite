@@ -134,9 +134,9 @@ export default function Sidebar() {
     if (url.startsWith('/admin/research')) return '/admin/research';
     if (url.startsWith('/admin/content')) return '/admin/content';
     if (url.startsWith('/admin/users')) return '/admin/usersmanagement';
+    if (url.startsWith('/admin/account-settings')) return '/admin/account-settings';
     if (url.startsWith('/admin/settings')) return '/admin/settings';
     if (url.startsWith('/dashboard') || url === '/admin') return '/dashboard';
-     if (url.startsWith('/account-settings') || url === '/admin') return '/dashboard';
     return url;
   };
 

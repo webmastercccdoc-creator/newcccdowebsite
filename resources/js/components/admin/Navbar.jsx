@@ -5,9 +5,15 @@ import { Link, usePage } from '@inertiajs/react';
 export default function Navbar() {
   const { auth } = usePage().props;
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const accountMenuRef = useRef(null);
+  const profilePhotoUrl = auth?.user?.profile_photo_url;
+
+  useEffect(() => {
+    setProfilePhotoFailed(false);
+  }, [profilePhotoUrl]);
 
   useEffect(() => {
     if (!isAccountMenuOpen) return undefined;
@@ -71,10 +77,18 @@ export default function Navbar() {
               aria-haspopup="menu"
               aria-expanded={isAccountMenuOpen}
             >
-              <div className="flex-shrink-0 w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center border-2 border-gray-200 group-hover:border-gray-400 transition-colors duration-200">
+              <div className="relative flex-shrink-0 w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center border-2 border-gray-200 group-hover:border-gray-400 transition-colors duration-200 overflow-hidden">
                 <svg className="w-5 h-5 text-gray-600 group-hover:text-gray-800 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
+                {profilePhotoUrl && !profilePhotoFailed && (
+                  <img
+                    src={profilePhotoUrl}
+                    alt=""
+                    onError={() => setProfilePhotoFailed(true)}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
               </div>
               <div className="hidden xl:flex flex-col items-start">
                 <span className="text-sm font-medium text-gray-800 group-hover:text-gray-900 transition-colors">
@@ -100,7 +114,7 @@ export default function Navbar() {
                   </p>
                 )}
                 <Link
-                  href="/admin/settings"
+                  href="/admin/account-settings"
                   onClick={() => setIsAccountMenuOpen(false)}
                   className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
                   role="menuitem"

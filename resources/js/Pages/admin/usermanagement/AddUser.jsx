@@ -28,13 +28,13 @@ export default function AddUser({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-// Access Control Options - Updated with Content and Research
+// Access Control Options - Updated with Library and Research
 const accessControlOptions = [
   { id: 'articles', label: 'Articles' },
   { id: 'approve_articles', label: 'Approve Articles' },
   { id: 'promotions', label: 'Promotions' },
   { id: 'research', label: 'Research' },
-  { id: 'content', label: 'Content' },
+  { id: 'content', label: 'Library' },
   { id: 'user_management', label: 'User Management' },
   { id: 'events', label: 'Events' },
   { id: 'account_settings', label: 'Account Settings' },

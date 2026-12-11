@@ -150,48 +150,6 @@ const sdgImages = {
     17: sdg17,
 };
 
-// ===================== Top Library Users (dynamic from assets folder) =====================
-const topUserImageModules = import.meta.glob(
-    "../../../assets/Library Users/*.{png,PNG,jpg,JPG,jpeg,JPEG,webp,WEBP,avif,AVIF}",
-    { eager: true, import: "default" }
-);
-
-const formatNameFromFilename = (filename = "") => {
-    const base = filename.replace(/\.[^.]+$/, "");
-    const cleaned = base
-        .replace(/[_\-]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-    return cleaned
-        .split(" ")
-        .map((word) =>
-            word.length > 1 && word === word.toUpperCase()
-                ? word
-                : word.charAt(0).toUpperCase() + word.slice(1)
-        )
-        .join(" ");
-};
-
-const TOP_LIBRARY_USERS = Object.entries(topUserImageModules)
-    .map(([path, image]) => {
-        const filename = path.split("/").pop() || "";
-        const name = formatNameFromFilename(filename);
-        return {
-            id: path,
-            name: name || "Top Library User",
-            image,
-        };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-const TOP_LIBRARY_USER_FALLBACK = {
-    name: "Andrea Mae B. Salvador",
-    program: "BTLED",
-    yearLevel: "3rd Year",
-    visits: 214,
-    borrowed: 48,
-};
-
 // ===================== Contact data =====================
 const CONTACT_ITEMS = [
     {
@@ -2364,9 +2322,50 @@ function OfficeSlideshow() {
     );
 }
 
-// ============ Top Library Users (dynamic gallery) ============
+// ============ Top Library Users (database-backed gallery) ============
 function TopLibraryUsers() {
-    const hasImages = TOP_LIBRARY_USERS.length > 0;
+    const [topUsers, setTopUsers] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        let isMounted = true;
+
+        fetch("/api/top-library-user")
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error("Failed to load top library students.");
+                }
+                return response.json();
+            })
+            .then((result) => {
+                if (isMounted) {
+                    setTopUsers(Array.isArray(result.data) ? result.data : []);
+                }
+            })
+            .catch((fetchError) => {
+                if (isMounted) {
+                    setError(fetchError.message);
+                }
+            })
+            .finally(() => {
+                if (isMounted) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    const month = topUsers[0]?.month;
+    const monthLabel = month
+        ? new Intl.DateTimeFormat("en-US", {
+              month: "long",
+              year: "numeric",
+          }).format(new Date(`${String(month).slice(0, 10)}T00:00:00`))
+        : "";
 
     return (
         <motion.section
@@ -2393,131 +2392,74 @@ function TopLibraryUsers() {
                 </p>
             </div>
 
-            <div className="mb-6 flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#157d3c]/25 bg-[#f0f7f2] px-4 py-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#157d3c]" />
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-[#157d3c]">
-                        Monthly Recognition · September 2026
+            {monthLabel && (
+                <div className="mb-6 flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[#157d3c]/25 bg-[#f0f7f2] px-4 py-2">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#157d3c]" />
+                        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-[#157d3c]">
+                            Monthly Recognition · {monthLabel}
+                        </span>
                     </span>
-                </span>
-            </div>
+                </div>
+            )}
 
-            {hasImages ? (
-                <>
-                    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {TOP_LIBRARY_USERS.map((user, index) => (
-                            <motion.div
-                                key={user.id}
-                                variants={riseIn}
-                                className="group relative flex aspect-[4/5] flex-col overflow-hidden rounded-2xl border border-[#f5c518]/60 bg-[#f0f7f2] shadow-sm transition-all duration-500 hover:-translate-y-2 hover:border-[#f5c518] hover:shadow-[0_24px_48px_-16px_rgba(245,197,24,0.35)]"
-                            >
-                                <div className="absolute left-0 right-0 top-0 z-10 h-1 bg-gradient-to-r from-[#157d3c] via-[#f5c518] to-[#157d3c]" />
+            {isLoading ? (
+                <div className="flex items-center justify-center gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50 px-6 py-12 text-sm text-gray-600">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#157d3c] border-t-transparent" />
+                    Loading top library students...
+                </div>
+            ) : error ? (
+                <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-6 py-8 text-center text-sm text-red-700">
+                    {error}
+                </div>
+            ) : topUsers.length > 0 ? (
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {topUsers.map((user, index) => (
+                        <div
+                            key={user.id}
+                            className="group relative flex aspect-[4/5] flex-col overflow-hidden rounded-2xl border border-[#f5c518]/60 bg-[#f0f7f2] shadow-sm transition-all duration-500 hover:-translate-y-2 hover:border-[#f5c518] hover:shadow-[0_24px_48px_-16px_rgba(245,197,24,0.35)]"
+                        >
+                            <div className="absolute left-0 right-0 top-0 z-10 h-1 bg-gradient-to-r from-[#157d3c] via-[#f5c518] to-[#157d3c]" />
+                            <span className="absolute right-4 top-4 z-10 rounded-full bg-[#f5c518] px-2.5 py-1 font-mono text-[9px] font-black uppercase tracking-[0.15em] text-[#7a5c00] shadow-md">
+                                {String(index + 1).padStart(2, "0")}
+                            </span>
 
-                                <span className="absolute right-4 top-4 z-10 rounded-full bg-[#f5c518] px-2.5 py-1 font-mono text-[9px] font-black uppercase tracking-[0.15em] text-[#7a5c00] shadow-md">
-                                    {String(index + 1).padStart(2, "0")}
-                                </span>
-
+                            {user.photo_url ? (
                                 <img
-                                    src={user.image}
+                                    src={user.photo_url}
                                     alt={user.name}
                                     loading="lazy"
-                                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
-                                    onError={(e) => {
-                                        e.currentTarget.style.display = "none";
-                                    }}
+                                    className="h-full min-h-0 w-full flex-1 object-cover transition-transform duration-[1.2s] ease-out group-hover:scale-105"
                                 />
-                            </motion.div>
-                        ))}
-                    </div>
-                </>
-            ) : (
-                <>
-                    <motion.div
-                        variants={riseIn}
-                        className="relative overflow-hidden rounded-3xl border border-[#f5c518]/60 bg-gradient-to-b from-[#fffdf3] to-white shadow-sm"
-                    >
-                        <div className="pointer-events-none absolute -top-20 left-1/2 h-52 w-52 -translate-x-1/2 rounded-full bg-[#f5c518]/20 blur-3xl" />
-
-                        <div className="relative grid gap-8 p-8 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:p-10 lg:p-12">
-                            <div className="flex justify-center md:justify-start">
-                                <div className="relative">
-                                    <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[#f5c518] bg-[#f0f7f2] text-4xl font-black text-[#157d3c] shadow-lg shadow-[#f5c518]/30 md:h-36 md:w-36 md:text-5xl">
-                                        {getInitials(TOP_LIBRARY_USER_FALLBACK.name)}
-                                    </div>
-
-                                    <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#f5c518] px-3 py-1 font-mono text-[9px] font-black uppercase tracking-[0.2em] text-[#7a5c00] shadow-sm">
-                                        Top User
-                                    </span>
+                            ) : (
+                                <div className="flex flex-1 items-center justify-center bg-gradient-to-br from-[#f0f7f2] to-[#dcece0] text-5xl font-black text-[#157d3c]">
+                                    {getInitials(user.name)}
                                 </div>
-                            </div>
+                            )}
 
-                            <div className="text-center md:text-left">
-                                <h3 className="m-0 text-2xl font-black leading-snug tracking-tight text-[#1a1a1a] md:text-3xl">
-                                    {TOP_LIBRARY_USER_FALLBACK.name}
+                            <div className="bg-white px-5 py-4">
+                                <h3 className="m-0 truncate text-lg font-black text-[#1a1a1a]" title={user.name}>
+                                    {user.name}
                                 </h3>
-
-                                <p className="mt-2 text-sm font-semibold text-gray-500">
-                                    {TOP_LIBRARY_USER_FALLBACK.program}
+                                <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#157d3c]">
+                                    {user.books_borrowed} books borrowed
                                 </p>
-                                <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#157d3c]">
-                                    {TOP_LIBRARY_USER_FALLBACK.yearLevel}
-                                </p>
-
-                                <div className="mx-auto mt-6 h-px w-20 bg-gray-200 md:mx-0" />
-
-                                <div className="mt-6 flex items-center justify-center gap-10 md:justify-start">
-                                    <div>
-                                        <p className="m-0 font-mono text-3xl font-black text-[#157d3c]">
-                                            {TOP_LIBRARY_USER_FALLBACK.visits}
-                                        </p>
-                                        <p className="m-0 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">
-                                            Visits
-                                        </p>
-                                    </div>
-
-                                    <span className="h-10 w-px bg-gray-200" />
-
-                                    <div>
-                                        <p className="m-0 font-mono text-3xl font-black text-[#157d3c]">
-                                            {TOP_LIBRARY_USER_FALLBACK.borrowed}
-                                        </p>
-                                        <p className="m-0 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-gray-400">
-                                            Books Borrowed
-                                        </p>
-                                    </div>
-                                </div>
                             </div>
                         </div>
-                    </motion.div>
-
-                    <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-[#f5c518]/60 bg-[#fffdf3] px-5 py-4">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="#b8860b"
-                            strokeWidth="1.9"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="mt-0.5 h-4 w-4 shrink-0"
-                        >
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M12 16v-4" />
-                            <path d="M12 8h.01" />
-                        </svg>
-                        <p className="m-0 text-xs leading-relaxed text-gray-600">
-                            <strong className="font-bold text-[#1a1a1a]">
-                                Sample profile.
-                            </strong>{" "}
-                            No images found in{" "}
-                            <code className="rounded bg-white px-1.5 py-0.5 text-[10px] text-[#157d3c]">
-                                resources/js/assets/Library Users
-                            </code>
-                            . Add top-user photos to that folder to display them
-                            automatically.
-                        </p>
-                    </div>
-                </>
+                    ))}
+                </div>
+            ) : (
+                <div
+                    role="status"
+                    className="flex min-h-[104px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#157d3c]/30 bg-[#f0f7f2] px-6 py-5 text-center"
+                >
+                    <p className="m-0 text-sm font-bold text-[#1a1a1a]">
+                        No active top students right now
+                    </p>
+                    <p className="mb-0 mt-1 text-xs leading-relaxed text-gray-600">
+                        The current monthly recognition list will appear here once it is available.
+                    </p>
+                </div>
             )}
         </motion.section>
     );

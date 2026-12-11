@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\PopupController;
+use App\Http\Controllers\TopLibraryUserController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -229,6 +230,16 @@ Route::get('/internationalization/wuri', function () {
     return Inertia::render('content/internationalization/WURI');
 })->name('internationalization.wuri');
 
+
+// ============================================
+// TOP LIBRARY USER (Public)
+// ============================================
+Route::get('/top-library-user', [TopLibraryUserController::class, 'show'])
+    ->name('top-library-user.show');
+
+Route::get('/api/top-library-user', [TopLibraryUserController::class, 'apiShow'])
+    ->name('api.top-library-user.show');
+
 // ============================================
 // NEWS PAGES
 // ============================================
@@ -332,6 +343,9 @@ Route::get('/api/popup', [PopupController::class, 'show']);
 // ============================================
 Route::middleware(['auth'])->group(function () {
 
+    Route::get('/admin/library/top-library-user', [TopLibraryUserController::class, 'adminShow'])
+        ->name('admin.library.top-library-user');
+
     // ============================================
     // DASHBOARD ROUTES
     // ============================================
@@ -379,6 +393,22 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/admin/articles/{article}/restore', [ArticlesController::class, 'restoreArticle'])->name('admin.articles.restore');
     Route::put('/admin/articles/{article}/archive', [ArticlesController::class, 'archiveArticle'])->name('admin.articles.archive');
 
+
+    // ============================================
+    // TOP LIBRARY USER MANAGEMENT ROUTES (Admin)
+    // ============================================
+    Route::get('/admin/top-library-user', [TopLibraryUserController::class, 'edit'])
+        ->name('admin.top-library-user');
+    Route::post('/admin/top-library-user', [TopLibraryUserController::class, 'storeOrUpdate'])
+        ->name('admin.top-library-user.save');
+    Route::delete('/admin/top-library-user/{topLibraryUser}/photo', [TopLibraryUserController::class, 'removePhoto'])
+        ->name('admin.top-library-user.remove-photo');
+    Route::delete('/admin/top-library-user/{topLibraryUser}/archive', [TopLibraryUserController::class, 'archive'])
+        ->name('admin.top-library-user.archive');
+    Route::get('/admin/top-library-user/history', [TopLibraryUserController::class, 'history'])
+        ->name('admin.top-library-user.history');
+
+        
     // ============================================
     // PROMOTIONS MANAGEMENT ROUTES (Admin)
     // ============================================

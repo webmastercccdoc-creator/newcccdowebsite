@@ -375,7 +375,7 @@ class UserAccessController extends Controller
             ],
             [
                 'id' => 'content',
-                'name' => 'Content',
+                'name' => 'Library',
                 'required_permission' => 'content',
                 'route' => 'admin.content'
             ],

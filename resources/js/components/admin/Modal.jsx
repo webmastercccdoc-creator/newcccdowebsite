@@ -88,11 +88,11 @@ export default function Modal({
         }}
       />
       
-      {/* Modal with slide up and scale animation */}
+      {/* Modal with slide up and scale animation - rounded edges removed */}
       <div
         ref={modalRef}
         className={`
-          relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]}
+          relative bg-white shadow-2xl w-full ${sizeClasses[size]}
           transform transition-all duration-300 ease-out
           overflow-hidden
         `}
@@ -179,17 +179,17 @@ export default function Modal({
           }
         }
 
-        /* Scrollbar styling for modal body */
+        /* Scrollbar styling for modal body - square edges */
         .max-h-\\[70vh\\]::-webkit-scrollbar {
           width: 6px;
         }
         .max-h-\\[70vh\\]::-webkit-scrollbar-track {
           background: #f1f1f1;
-          border-radius: 10px;
+          border-radius: 0;
         }
         .max-h-\\[70vh\\]::-webkit-scrollbar-thumb {
           background: #c1c1c1;
-          border-radius: 10px;
+          border-radius: 0;
         }
         .max-h-\\[70vh\\]::-webkit-scrollbar-thumb:hover {
           background: #a8a8a8;

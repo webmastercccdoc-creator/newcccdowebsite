@@ -98,6 +98,44 @@ export default function Articles({ articles: initialArticles, departments = [] }
     };
   }, []);
 
+  useEffect(() => {
+    const activityId = new URLSearchParams(window.location.search).get('activity');
+    if (!activityId) return undefined;
+
+    let isMounted = true;
+    axios.get(`/admin/articles/${encodeURIComponent(activityId)}`)
+      .then(({ data }) => {
+        if (!isMounted) return;
+
+        const article = data?.article || data;
+        if (!article?.id) {
+          throw new Error('Article details were not returned.');
+        }
+
+        if (String(article.status).toLowerCase() === 'approved') {
+          window.location.replace(`/news/${encodeURIComponent(article.id)}`);
+          return;
+        }
+
+        setSelectedArticle({
+          ...article,
+          sdg: article.sdg || [],
+          images: article.images || [],
+          imagePreviews: article.imagePreviews || article.images || [],
+        });
+        setShowReviewModal(true);
+      })
+      .catch((error) => {
+        if (!isMounted) return;
+        console.error('Failed to open dashboard article activity:', error);
+        openErrorModal(error.response?.data?.message || 'Failed to load article details. Please try again.');
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Click outside to close dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {

@@ -3,29 +3,37 @@ import axios from 'axios';
 import { Link, usePage } from '@inertiajs/react';
 
 export default function Navbar() {
-  const { auth } = usePage().props;
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const { auth, notifications: sharedNotifications } = usePage().props;
+  // 'account' | 'notifications' | null — only one dropdown is open at a time
+  const [openMenu, setOpenMenu] = useState(null);
   const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
-  const accountMenuRef = useRef(null);
+  const menusRef = useRef(null);
   const profilePhotoUrl = auth?.user?.profile_photo_url;
+
+  const isAccountMenuOpen = openMenu === 'account';
+  const isNotificationsOpen = openMenu === 'notifications';
+
+  // Expects an array of { id, title, message, created_at, read_at } shared via Inertia.
+  const notifications = Array.isArray(sharedNotifications) ? sharedNotifications : [];
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
 
   useEffect(() => {
     setProfilePhotoFailed(false);
   }, [profilePhotoUrl]);
 
   useEffect(() => {
-    if (!isAccountMenuOpen) return undefined;
+    if (!openMenu) return undefined;
 
     const handleClickOutside = (event) => {
-      if (!accountMenuRef.current?.contains(event.target)) {
-        setIsAccountMenuOpen(false);
+      if (!menusRef.current?.contains(event.target)) {
+        setOpenMenu(null);
       }
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setIsAccountMenuOpen(false);
+        setOpenMenu(null);
       }
     };
 
@@ -36,7 +44,11 @@ export default function Navbar() {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isAccountMenuOpen]);
+  }, [openMenu]);
+
+  const toggleMenu = (name) => {
+    setOpenMenu((current) => (current === name ? null : name));
+  };
 
   const handleLogout = async () => {
     setLogoutError('');
@@ -53,7 +65,7 @@ export default function Navbar() {
   };
 
   return (
-    <nav className="mb-6 bg-white px-6 py-4 border-x-0 border-t-0 border-b border-gray-200 shadow-sm h-20 relative z-10">
+    <nav className="sticky top-4 z-40 mx-4 mt-4 mb-6 h-20 rounded-2xl border border-gray-200/80 bg-white/90 px-6 py-4 shadow-lg shadow-gray-900/5 backdrop-blur supports-[backdrop-filter]:bg-white/80">
       <div className="flex items-center justify-between h-full max-w-[1600px] mx-auto">
         {/* Left side - Brand Text */}
         <div className="flex flex-col">
@@ -66,12 +78,82 @@ export default function Navbar() {
         </div>
 
         {/* Right side - Actions & User */}
-        <div className="flex items-center gap-4">
-          {/* User Profile */}
-          <div className="relative" ref={accountMenuRef}>
+        <div className="flex items-center gap-2" ref={menusRef}>
+          {/* Notifications */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setIsAccountMenuOpen((isOpen) => !isOpen)}
+              onClick={() => toggleMenu('notifications')}
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2"
+              aria-label={
+                unreadCount > 0
+                  ? `Open notifications, ${unreadCount} unread`
+                  : 'Open notifications'
+              }
+              aria-haspopup="menu"
+              aria-expanded={isNotificationsOpen}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+              </svg>
+              {unreadCount > 0 && (
+                <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+            {isNotificationsOpen && (
+              <div
+                className="absolute right-0 mt-3 w-80 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+                role="menu"
+                aria-label="Notifications"
+              >
+                <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+                  <span className="text-sm font-semibold text-gray-800">Notifications</span>
+                  {unreadCount > 0 && (
+                    <span className="text-xs text-gray-500">{unreadCount} unread</span>
+                  )}
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="px-4 py-8 text-center text-sm text-gray-500">
+                    You're all caught up.
+                  </p>
+                ) : (
+                  <ul className="max-h-80 divide-y divide-gray-100 overflow-y-auto">
+                    {notifications.map((item) => (
+                      <li
+                        key={item.id}
+                        className={`flex gap-3 px-4 py-3 ${item.read_at ? '' : 'bg-gray-50'}`}
+                        role="menuitem"
+                      >
+                        <span
+                          className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
+                            item.read_at ? 'bg-transparent' : 'bg-red-500'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-gray-800">{item.title}</p>
+                          {item.message && (
+                            <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.message}</p>
+                          )}
+                          {item.created_at && (
+                            <p className="mt-1 text-[11px] text-gray-400">{item.created_at}</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* User Profile */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => toggleMenu('account')}
               className="flex items-center gap-3 pl-2 group focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 rounded-lg"
               aria-label="Open account menu"
               aria-haspopup="menu"
@@ -104,7 +186,7 @@ export default function Navbar() {
             </button>
             {isAccountMenuOpen && (
               <div
-                className="absolute right-0 mt-2 w-56 rounded-lg border border-gray-200 bg-white py-2 shadow-lg"
+                className="absolute right-0 mt-3 w-56 rounded-xl border border-gray-200 bg-white py-2 shadow-xl"
                 role="menu"
                 aria-label="Account options"
               >
@@ -115,7 +197,7 @@ export default function Navbar() {
                 )}
                 <Link
                   href="/admin/account-settings"
-                  onClick={() => setIsAccountMenuOpen(false)}
+                  onClick={() => setOpenMenu(null)}
                   className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none"
                   role="menuitem"
                 >

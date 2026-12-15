@@ -3,7 +3,7 @@ import axios from 'axios';
 import { Link, usePage } from '@inertiajs/react';
 
 export default function Navbar() {
-  const { auth, notifications: sharedNotifications } = usePage().props;
+  const { auth, notifications: sharedNotifications, notificationUnreadCount } = usePage().props;
   // 'account' | 'notifications' | null — only one dropdown is open at a time
   const [openMenu, setOpenMenu] = useState(null);
   const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
@@ -16,8 +16,23 @@ export default function Navbar() {
   const isNotificationsOpen = openMenu === 'notifications';
 
   // Expects an array of { id, title, message, created_at, read_at } shared via Inertia.
-  const notifications = Array.isArray(sharedNotifications) ? sharedNotifications : [];
-  const unreadCount = notifications.filter((item) => !item.read_at).length;
+  const [notifications, setNotifications] = useState(
+    Array.isArray(sharedNotifications) ? sharedNotifications : []
+  );
+  const [localUnreadCount, setLocalUnreadCount] = useState(null);
+  const [notificationError, setNotificationError] = useState('');
+  const serverUnreadCount = notificationUnreadCount == null
+    ? notifications.filter((item) => !item.read_at).length
+    : Number(notificationUnreadCount);
+  const unreadCount = localUnreadCount ?? serverUnreadCount;
+
+  useEffect(() => {
+    setNotifications(Array.isArray(sharedNotifications) ? sharedNotifications : []);
+  }, [sharedNotifications]);
+
+  useEffect(() => {
+    setLocalUnreadCount(null);
+  }, [serverUnreadCount]);
 
   useEffect(() => {
     setProfilePhotoFailed(false);
@@ -48,6 +63,32 @@ export default function Navbar() {
 
   const toggleMenu = (name) => {
     setOpenMenu((current) => (current === name ? null : name));
+  };
+
+  const markNotificationAsRead = async (item) => {
+    if (item.read_at) return;
+
+    const readAt = new Date().toISOString();
+    setNotificationError('');
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === item.id ? { ...notification, read_at: readAt } : notification
+      )
+    );
+    setLocalUnreadCount((count) => Math.max(0, (count ?? serverUnreadCount) - 1));
+
+    try {
+      await axios.patch(`/api/notifications/${encodeURIComponent(item.id)}/read`);
+    } catch (error) {
+      console.error('Failed to mark notification as read:', error);
+      setNotificationError('Could not update this notification. Please refresh and try again.');
+      setNotifications((current) =>
+        current.map((notification) =>
+          notification.id === item.id ? { ...notification, read_at: null } : notification
+        )
+      );
+      setLocalUnreadCount((count) => (count ?? serverUnreadCount) + 1);
+    }
   };
 
   const handleLogout = async () => {
@@ -114,6 +155,11 @@ export default function Navbar() {
                     <span className="text-xs text-gray-500">{unreadCount} unread</span>
                   )}
                 </div>
+                {notificationError && (
+                  <p className="border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700" role="alert">
+                    {notificationError}
+                  </p>
+                )}
                 {notifications.length === 0 ? (
                   <p className="px-4 py-8 text-center text-sm text-gray-500">
                     You're all caught up.
@@ -124,7 +170,6 @@ export default function Navbar() {
                       <li
                         key={item.id}
                         className={`flex gap-3 px-4 py-3 ${item.read_at ? '' : 'bg-gray-50'}`}
-                        role="menuitem"
                       >
                         <span
                           className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
@@ -132,15 +177,34 @@ export default function Navbar() {
                           }`}
                           aria-hidden="true"
                         />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-gray-800">{item.title}</p>
-                          {item.message && (
-                            <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.message}</p>
-                          )}
-                          {item.created_at && (
-                            <p className="mt-1 text-[11px] text-gray-400">{item.created_at}</p>
-                          )}
-                        </div>
+                        {item.url ? (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => markNotificationAsRead(item)}
+                            className="min-w-0 flex-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            role="menuitem"
+                          >
+                            <p className="truncate text-sm font-medium text-gray-800">{item.title}</p>
+                            {item.message && (
+                              <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.message}</p>
+                            )}
+                            {item.created_at && (
+                              <p className="mt-1 text-[11px] text-gray-400">{item.created_at}</p>
+                            )}
+                          </a>
+                        ) : (
+                          <div className="min-w-0 flex-1" role="menuitem">
+                            <p className="truncate text-sm font-medium text-gray-800">{item.title}</p>
+                            {item.message && (
+                              <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.message}</p>
+                            )}
+                            {item.created_at && (
+                              <p className="mt-1 text-[11px] text-gray-400">{item.created_at}</p>
+                            )}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

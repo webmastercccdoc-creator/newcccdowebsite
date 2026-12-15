@@ -39,6 +39,21 @@ class TopLibraryUserTest extends TestCase
             $table->boolean('is_active');
             $table->timestamps();
         });
+        Schema::create('notifications', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->string('type');
+            $table->morphs('notifiable');
+            $table->text('data');
+            $table->timestamp('read_at')->nullable();
+            $table->timestamps();
+            $table->index(['notifiable_type', 'notifiable_id', 'read_at']);
+        });
+        Schema::create('news_articles', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->string('status');
+            $table->timestamps();
+        });
     }
 
     public function test_admin_library_page_lists_top_users_for_a_user_with_library_access(): void
@@ -55,6 +70,24 @@ class TopLibraryUserTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        DB::table('notifications')->insert([
+            [
+                'id' => '00000000-0000-4000-8000-000000000001',
+                'type' => 'App\\Notifications\\ContentCreatedNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => 1,
+                'data' => json_encode(['title' => 'New article created', 'message' => 'Admin One created "test".', 'type' => 'article']),
+                'read_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+        DB::table('news_articles')->insert([
+            'title' => 'test',
+            'status' => 'pending',
+            'created_at' => now()->subMinutes(14),
+            'updated_at' => now()->subMinutes(14),
+        ]);
 
         $user = (new User())->forceFill([
             'id' => 1,
@@ -69,6 +102,9 @@ class TopLibraryUserTest extends TestCase
                 ->component('admin/library/AddTopLibraryUser')
                 ->where('topUsers.0.name', 'Top Reader')
                 ->where('currentMonthCount', 1)
+                ->where('notifications.0.title', 'New article created')
+                ->where('notifications.0.url', '/admin/articles?activity=1')
+                ->where('notificationUnreadCount', 1)
             );
     }
 

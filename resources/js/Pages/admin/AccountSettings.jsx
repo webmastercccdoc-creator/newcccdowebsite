@@ -7,6 +7,7 @@ export default function AccountSettings() {
     const { auth } = usePage().props;
     const user = auth?.user;
     const [name, setName] = useState(user?.name || '');
+    const [emailNotifications, setEmailNotifications] = useState(user?.email_notifications !== false);
     const [photo, setPhoto] = useState(null);
     const [photoPreview, setPhotoPreview] = useState(user?.profile_photo_url || '');
     const [photoPreviewFailed, setPhotoPreviewFailed] = useState(false);
@@ -18,8 +19,9 @@ export default function AccountSettings() {
 
     useEffect(() => {
         setName(user?.name || '');
+        setEmailNotifications(user?.email_notifications !== false);
         setPhotoPreview(user?.profile_photo_url || '');
-    }, [user?.name, user?.profile_photo_url]);
+    }, [user?.name, user?.profile_photo_url, user?.email_notifications]);
 
     useEffect(() => {
         setPhotoPreviewFailed(false);
@@ -52,6 +54,7 @@ export default function AccountSettings() {
         const formData = new FormData();
         formData.append('_method', 'PATCH');
         formData.append('name', name);
+        formData.append('email_notifications', emailNotifications ? '1' : '0');
         if (password) {
             formData.append('password', password);
             formData.append('password_confirmation', passwordConfirmation);
@@ -151,6 +154,36 @@ export default function AccountSettings() {
                             />
                         </div>
                     </div>
+                </section>
+
+                <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+                    <div className="flex items-start justify-between gap-6">
+                        <div>
+                            <h2 className="text-lg font-semibold text-gray-900">Email notifications</h2>
+                            <p className="mt-1 max-w-xl text-sm text-gray-500">
+                                Receive email updates about your article submissions, approvals, and rejections. This does not affect in-app notifications or security emails.
+                            </p>
+                        </div>
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-3">
+                            <span className="text-sm font-medium text-gray-700">
+                                {emailNotifications ? 'On' : 'Off'}
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="email_notifications"
+                                checked={emailNotifications}
+                                onChange={(event) => {
+                                    setEmailNotifications(event.target.checked);
+                                    setSuccessMessage('');
+                                }}
+                                className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500"
+                                aria-label="Receive email notifications"
+                            />
+                        </label>
+                    </div>
+                    {fieldError('email_notifications') && (
+                        <p className="mt-2 text-sm text-red-600">{fieldError('email_notifications')}</p>
+                    )}
                 </section>
 
                 <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">

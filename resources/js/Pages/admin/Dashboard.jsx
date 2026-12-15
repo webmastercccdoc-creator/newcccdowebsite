@@ -185,8 +185,7 @@ export default function Dashboard({
         setError('');
         setIsLoading(true);
         try {
-            const apiBase = import.meta.env.BASE_URL || '/';
-            const { data } = await axios.get(`${apiBase}api/dashboard/stats`);
+            const { data } = await axios.get('/api/dashboard/stats');
             setStats({ ...EMPTY_STATS, ...(data.stats || {}) });
             setRecentActivity(data.recentActivity || []);
             setDepartmentRanking(data.departmentRanking || []);

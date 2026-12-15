@@ -19,6 +19,7 @@ class AccountSettingsController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'email_notifications' => ['sometimes', 'boolean'],
         ]);
 
         $user = $request->user();
@@ -36,6 +37,9 @@ class AccountSettingsController extends Controller
         }
 
         $user->name = $validated['name'];
+        if (array_key_exists('email_notifications', $validated)) {
+            $user->email_notifications = $validated['email_notifications'];
+        }
 
         if (!empty($validated['password'])) {
             $user->password = $validated['password'];
@@ -53,6 +57,7 @@ class AccountSettingsController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'profile_photo_url' => $user->profile_photo_url,
+                'email_notifications' => $user->email_notifications,
             ],
         ]);
     }

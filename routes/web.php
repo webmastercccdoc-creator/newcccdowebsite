@@ -21,6 +21,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\PopupController;
 use App\Http\Controllers\TopLibraryUserController;
+use App\Http\Controllers\NotificationController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -342,6 +343,10 @@ Route::get('/api/popup', [PopupController::class, 'show']);
 // ADMIN ROUTES (Requires Authentication)
 // ============================================
 Route::middleware(['auth'])->group(function () {
+
+    Route::patch('/api/notifications/{notificationId}/read', [NotificationController::class, 'markAsRead'])
+        ->whereUuid('notificationId')
+        ->name('notifications.read');
 
     Route::get('/admin/library/top-library-user', [TopLibraryUserController::class, 'adminShow'])
         ->name('admin.library.top-library-user');

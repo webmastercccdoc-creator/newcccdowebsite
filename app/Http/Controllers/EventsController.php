@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
+use App\Services\ContentNotificationService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Validator;
@@ -223,6 +224,14 @@ class EventsController extends Controller
                 'department' => $department !== '' ? $department : null,
                 'created_by' => auth()->id(),
             ]);
+
+            $creator = auth()->user();
+            app(ContentNotificationService::class)->notifyAllUsers(
+                'event',
+                $event->title,
+                $creator?->name ?: $creator?->full_name,
+                '/events/' . $event->id
+            );
 
             return response()->json([
                 'message' => 'Event created successfully',

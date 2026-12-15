@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\NewsArticle;
+use App\Notifications\ArticleApprovedNotification;
+use App\Notifications\ArticlePublishedNotification;
+use App\Services\ContentNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -399,7 +402,7 @@ class ArticlesController extends Controller
         }
 
         $creator = Auth::user();
-        if ($creator && !empty($creator->email)) {
+        if ($creator && $creator->email_notifications && !empty($creator->email)) {
             Mail::send('emails.article-submitted', [
                 'user' => $creator,
                 'article' => $article,
@@ -737,6 +740,8 @@ class ArticlesController extends Controller
             'status' => ['nullable', 'string'],
         ]);
 
+        $wasApproved = strtolower((string) $article->status) === 'approved';
+
         // Update article status to approved
         $article->update([
             'status' => 'approved',
@@ -747,7 +752,35 @@ class ArticlesController extends Controller
             $creator = User::find($article->created_by);
         }
 
-        if ($creator && !empty($creator->email)) {
+        if (!$wasApproved) {
+            $departmentName = DB::table('departments')
+                ->where('slug', $article->department)
+                ->orWhere('name', $article->department)
+                ->value('name') ?: ($article->department ?: 'Unknown');
+
+            $notificationService = app(ContentNotificationService::class);
+            $notificationService->notifyAllUsersWith(
+                new ArticlePublishedNotification(
+                    $article->title,
+                    $departmentName,
+                    '/news/' . $article->id
+                )
+            );
+            $notificationService->emailArticlePublicationToSubscribedUsers(
+                $article->title,
+                $departmentName,
+                url('/news/' . $article->id)
+            );
+
+            if ($creator) {
+                $creator->notify(new ArticleApprovedNotification(
+                    $article->title,
+                    '/news/' . $article->id
+                ));
+            }
+        }
+
+        if ($creator && $creator->email_notifications && !empty($creator->email)) {
             Mail::send('emails.article-approved', [
                 'user' => $creator,
                 'article' => $article,
@@ -799,7 +832,7 @@ class ArticlesController extends Controller
             $creator = User::find($article->created_by);
         }
 
-        if ($creator && !empty($creator->email)) {
+        if ($creator && $creator->email_notifications && !empty($creator->email)) {
             Mail::send('emails.article-rejected', [
                 'user' => $creator,
                 'article' => $article,
@@ -905,6 +938,7 @@ class ArticlesController extends Controller
 
         return User::query()
             ->whereIn('id', $approverIds)
+            ->where('email_notifications', true)
             ->whereNotNull('email')
             ->where('email', '!=', '')
             ->pluck('email')
